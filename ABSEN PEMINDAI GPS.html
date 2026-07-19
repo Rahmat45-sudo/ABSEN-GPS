@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scanner Absensi Berbasis Lokasi</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; background-color: #f4f4f9; padding: 20px; margin: 0; }
+        .container { max-width: 500px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        #reader { width: 100%; border-radius: 8px; overflow: hidden; margin-top: 15px; }
+        .result { font-size: 16px; font-weight: bold; margin-top: 20px; padding: 12px; border-radius: 5px; }
+        .success { color: #27ae60; background-color: #e8f8f5; }
+        .loading { color: #f39c12; background-color: #fef9e7; }
+        .error { color: #c0392b; background-color: #fadbd8; }
+        .gps-status { color: #2980b9; font-weight: bold; margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Scan QR Absen + GPS</h2>
+    <div id="gps-info" class="gps-status">Mencari lokasi GPS Anda...</div>
+    <p style="font-size: 14px; color: #7f8c8d;">Pastikan GPS HP Anda aktif dan beri izin akses lokasi.</p>
+    
+    <div id="reader"></div>
+    <div id="result" class="result"></div>
+</div>
+
+<script>
+    // MASUKKAN URL WEB APP ANDA DI SINI
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyoJ_Qci4Z84c83gAfeqEeWvS5W4gQs9AgkTM7z8xXANPMuMsNZXHnpw9bogPnxFDKMFw/exec"; 
+    
+    let userLatitude = null;
+    let userLongitude = null;
+    let isProcessing = false;
+
+    // 1. Fungsi untuk mendapatkan lokasi GPS HP
+    function getLocation() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    userLatitude = position.coords.latitude;
+                    userLongitude = position.coords.longitude;
+                    document.getElementById('gps-info').innerHTML = "✓ Lokasi Terkunci (GPS Aktif)";
+                    document.getElementById('gps-info').style.color = "#27ae60";
+                },
+                (error) => {
+                    document.getElementById('gps-info').innerHTML = "✗ Gagal Mendapatkan Lokasi. Aktifkan GPS!";
+                    document.getElementById('gps-info').style.color = "#c0392b";
+                },
+                { enableHighAccuracy: true }
+            );
+        } else {
+            document.getElementById('gps-info').innerHTML = "Browser tidak mendukung GPS";
+        }
+    }
+
+    // Panggil fungsi lokasi saat halaman web dibuka
+    window.onload = getLocation;
+
+    // 2. Fungsi saat QR code berhasil di-scan
+    function onScanSuccess(decodedText, decodedResult) {
+        if (isProcessing) return;
+
+        // Validasi jika lokasi belum didapatkan
+        if (!userLatitude || !userLongitude) {
+            alert("Absen ditolak! Lokasi GPS Anda belum terdeteksi. Silakan aktifkan GPS atau muat ulang halaman.");
+            getLocation(); // Coba ambil lokasi lagi
+            return;
+        }
+
+        isProcessing = true;
+        const resultDiv = document.getElementById('result');
+        resultDiv.className = "result loading";
+        resultDiv.innerHTML = "Mengirim data absen beserta lokasi...";
+
+        // Bungkus data menjadi format URL-Encoded
+        const formData = new URLSearchParams();
+        formData.append("data", decodedText);
+        formData.append("latitude", userLatitude);
+        formData.append("longitude", userLongitude);
+
+        fetch(WEB_APP_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: formData.toString()
+        })
+        .then(() => {
+            resultDiv.className = "result success";
+            resultDiv.innerHTML = `Absen Sukses!<br>Data: <b>${decodedText}</b><br><span style='font-size:12px;'>Lokasi tercatat.</span>`;
+            
+            setTimeout(() => {
+                isProcessing = false;
+                resultDiv.innerHTML = "";
+                resultDiv.className = "result";
+            }, 5000);
+        })
+        .catch(error => {
+            resultDiv.className = "result error";
+            resultDiv.innerHTML = "Gagal terhubung ke server. Coba lagi.";
+            isProcessing = false;
+        });
+    }
+
+    function onScanFailure(error) {}
+
+    let html5QrcodeScanner = new Html5QrcodeScanner("reader", { fps: 15, qrbox: 250 });
+    html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+</script>
+
+</body>
+</html>
